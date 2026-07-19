@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Phi⁻² Self-Similar Nested Zoom</title>
+<style>
+  :root{
+    color-scheme: dark;
+    --panel: rgba(10,12,18,.90);
+    --muted: rgba(210,220,240,.64);
+    --accent: #74efe6;
+  }
+  *{box-sizing:border-box}
+  html,body{
+    width:100%;height:100%;margin:0;overflow:hidden;background:#000;
+    font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  canvas{display:block;width:100%;height:100%;background:#000}
+  #panel{
+    position:fixed;top:14px;left:14px;width:min(470px,calc(100vw - 28px));
+    padding:14px;border:1px solid rgba(255,255,255,.14);border-radius:14px;
+    background:var(--panel);backdrop-filter:blur(14px);
+    box-shadow:0 14px 45px rgba(0,0,0,.42);
+    user-select:none; transition:opacity .18s ease,transform .18s ease;
+  }
+  #panel.hidden{opacity:0;pointer-events:none;transform:translateY(-8px)}
+  h1{margin:0 0 4px;font-size:17px}
+  .sub{margin:0 0 10px;color:var(--muted);font-size:12px;line-height:1.45}
+  .formula{
+    padding:9px 10px;margin-bottom:12px;border-radius:10px;
+    background:rgba(255,255,255,.045);color:rgba(235,241,255,.88);
+    font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  .row{
+    display:grid;grid-template-columns:140px 1fr 64px;gap:8px;
+    align-items:center;margin:8px 0;font-size:12px;
+  }
+  .row output{
+    text-align:right;color:var(--accent);
+    font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  input[type="range"]{width:100%;accent-color:var(--accent)}
+  .checks{
+    display:grid;grid-template-columns:1fr 1fr;gap:7px 10px;
+    margin-top:10px;font-size:12px;
+  }
+  label.check{display:flex;gap:7px;align-items:center;color:rgba(235,241,255,.84)}
+  input[type="checkbox"]{accent-color:var(--accent)}
+  .buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  button{
+    border:1px solid rgba(255,255,255,.15);border-radius:9px;
+    background:rgba(255,255,255,.06);color:rgba(245,248,255,.9);
+    padding:8px 10px;font-weight:620;cursor:pointer;
+  }
+  button:hover{background:rgba(255,255,255,.10)}
+  #status{margin-top:8px;color:rgba(210,220,240,.76);font-size:11px}
+  .hint{margin-top:8px;color:rgba(210,220,240,.52);font-size:10px;line-height:1.45}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<section id="panel">
+  <h1>Phi⁻² Self-Similar Nested Infinite Zoom</h1>
+  <p class="sub">This applies your next rule: the <b>entire corrected fourfold pattern</b> is repeated inside itself at the <b>same origin</b>, scaled by <b>φ⁻²</b> each time. So you get the local branch fractal, plus nested whole-pattern self-similarity, continuing inward forever.</p>
+
+  <div class="formula">
+    full pattern copies: P, P/φ², P/φ⁴, P/φ⁶, ...<br>
+    each copy shares the same origin<br>
+    inside each copy, branch rule is:<br>
+    continuation child: r → r/φ, heading = endHeading, chirality unchanged<br>
+    point-mirrored child: r → r/φ², heading = endHeading + 180°, chirality unchanged<br>
+    zoom(t) = φ^(speed·t)
+  </div>
+
+  <div class="row">
+    <label for="speed">Zoom speed</label>
+    <input id="speed" type="range" min="0.05" max="1.50" step="0.01" value="0.30">
+    <output id="speedOut">0.30</output>
+  </div>
+
+  <div class="row">
+    <label for="nestedCopies">Nested copies</label>
+    <input id="nestedCopies" type="range" min="2" max="18" step="1" value="10">
+    <output id="nestedCopiesOut">10</output>
+  </div>
+
+  <div class="row">
+    <label for="localDepth">Local depth</label>
+    <input id="localDepth" type="range" min="3" max="12" step="1" value="7">
+    <output id="localDepthOut">7</output>
+  </div>
+
+  <div class="row">
+    <label for="rootRadius">Root radius</label>
+    <input id="rootRadius" type="range" min="0.08" max="0.70" step="0.01" value="0.40">
+    <output id="rootRadiusOut">0.40</output>
+  </div>
+
+  <div class="row">
+    <label for="viewScale">Base scale</label>
+    <input id="viewScale" type="range" min="100" max="420" step="10" value="175">
+    <output id="viewScaleOut">175</output>
+  </div>
+
+  <div class="row">
+    <label for="seedRotation">Base angle</label>
+    <input id="seedRotation" type="range" min="-180" max="180" step="1" value="-20">
+    <output id="seedRotationOut">-20°</output>
+  </div>
+
+  <div class="row">
+    <label for="lineWidth">Line width</label>
+    <input id="lineWidth" type="range" min="0.25" max="2.5" step="0.05" value="0.95">
+    <output id="lineWidthOut">0.95</output>
+  </div>
+
+  <div class="row">
+    <label for="minPix">Min pixels</label>
+    <input id="minPix" type="range" min="0.20" max="4.0" step="0.10" value="0.65">
+    <output id="minPixOut">0.65</output>
+  </div>
+
+  <div class="checks">
+    <label class="check"><input id="glow" type="checkbox" checked> Soft glow</label>
+    <label class="check"><input id="fadeDepth" type="checkbox" checked> Fade by depth</label>
+    <label class="check"><input id="fadeCopies" type="checkbox" checked> Fade nested copies</label>
+    <label class="check"><input id="showOrigin" type="checkbox"> Show origin</label>
+    <label class="check"><input id="showGuide" type="checkbox"> Show colored guide</label>
+    <label class="check"><input id="pauseOnClick" type="checkbox"> Click to pause</label>
+  </div>
+
+  <div class="buttons">
+    <button id="playPause">Pause</button>
+    <button id="reset">Reset</button>
+  </div>
+
+  <div id="status"></div>
+  <div class="hint">Space = pause/play · H = hide controls. Because each full-pattern copy is scaled by φ⁻², the exact whole-pattern recurrence returns after every two powers of φ.</div>
+</section>
+
+<script>
+(() => {
+  "use strict";
+
+  const PHI = (1 + Math.sqrt(5)) / 2;
+  const HALF_PI = Math.PI / 2;
+  const TAU = Math.PI * 2;
+  const DEG = Math.PI / 180;
+
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d", {alpha:false});
+  const panel = document.getElementById("panel");
+
+  const ui = {
+    speed: document.getElementById("speed"),
+    nestedCopies: document.getElementById("nestedCopies"),
+    localDepth: document.getElementById("localDepth"),
+    rootRadius: document.getElementById("rootRadius"),
+    viewScale: document.getElementById("viewScale"),
+    seedRotation: document.getElementById("seedRotation"),
+    lineWidth: document.getElementById("lineWidth"),
+    minPix: document.getElementById("minPix"),
+    glow: document.getElementById("glow"),
+    fadeDepth: document.getElementById("fadeDepth"),
+    fadeCopies: document.getElementById("fadeCopies"),
+    showOrigin: document.getElementById("showOrigin"),
+    showGuide: document.getElementById("showGuide"),
+    pauseOnClick: document.getElementById("pauseOnClick"),
+    speedOut: document.getElementById("speedOut"),
+    nestedCopiesOut: document.getElementById("nestedCopiesOut"),
+    localDepthOut: document.getElementById("localDepthOut"),
+    rootRadiusOut: document.getElementById("rootRadiusOut"),
+    viewScaleOut: document.getElementById("viewScaleOut"),
+    seedRotationOut: document.getElementById("seedRotationOut"),
+    lineWidthOut: document.getElementById("lineWidthOut"),
+    minPixOut: document.getElementById("minPixOut"),
+    playPause: document.getElementById("playPause"),
+    reset: document.getElementById("reset"),
+    status: document.getElementById("status")
+  };
+
+  let cssW = 1, cssH = 1, dpr = 1;
+  let lastTime = performance.now();
+  let elapsed = 0;
+  let paused = false;
+
+  function updateOutputs(){
+    ui.speedOut.value = Number(ui.speed.value).toFixed(2);
+    ui.nestedCopiesOut.value = ui.nestedCopies.value;
+    ui.localDepthOut.value = ui.localDepth.value;
+    ui.rootRadiusOut.value = Number(ui.rootRadius.value).toFixed(2);
+    ui.viewScaleOut.value = ui.viewScale.value;
+    ui.seedRotationOut.value = `${ui.seedRotation.value}°`;
+    ui.lineWidthOut.value = Number(ui.lineWidth.value).toFixed(2);
+    ui.minPixOut.value = Number(ui.minPix.value).toFixed(2);
+    ui.playPause.textContent = paused ? "Play" : "Pause";
+  }
+
+  function resize(){
+    cssW = innerWidth;
+    cssH = innerHeight;
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    canvas.style.width = cssW + "px";
+    canvas.style.height = cssH + "px";
+    draw();
+  }
+
+  function toScreen(x,y,scale){
+    return {x: cssW/2 + x*scale, y: cssH/2 - y*scale};
+  }
+
+  function drawPoint(x,y,scale,color,r=3){
+    const p = toScreen(x,y,scale);
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,r,0,TAU);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  function drawQuarterArc(node, scale, settings, copyIndex){
+    const {x,y,r,heading,chirality,depth,maxDepth} = node;
+
+    const nx = -Math.sin(heading);
+    const ny =  Math.cos(heading);
+    const cx = x + chirality * r * nx;
+    const cy = y + chirality * r * ny;
+
+    const startAngle = Math.atan2(y - cy, x - cx);
+    const sweep = chirality * HALF_PI;
+    const samples = 22;
+
+    let alpha = 0.95;
+    if(settings.fadeDepth){
+      alpha *= Math.max(0.12, 0.98 - 0.08 * (maxDepth - depth));
+    }
+    if(settings.fadeCopies){
+      alpha *= Math.max(0.10, 1.0 - 0.075 * copyIndex);
+    }
+
+    ctx.beginPath();
+    for(let i=0;i<=samples;i++){
+      const a = startAngle + sweep * (i/samples);
+      const wx = cx + r*Math.cos(a);
+      const wy = cy + r*Math.sin(a);
+      const p = toScreen(wx,wy,scale);
+      if(i===0) ctx.moveTo(p.x,p.y);
+      else ctx.lineTo(p.x,p.y);
+    }
+    ctx.strokeStyle = `rgba(245,248,255,${alpha})`;
+    ctx.lineWidth = settings.lineWidth;
+    ctx.stroke();
+
+    const endAngle = startAngle + sweep;
+    const endX = cx + r*Math.cos(endAngle);
+    const endY = cy + r*Math.sin(endAngle);
+    const endHeading = heading + sweep;
+
+    return {endX, endY, endHeading};
+  }
+
+  function renderPatternCopy(copyScale, rootRadius, baseRot, localDepth, settings, copyIndex){
+    let arcs = 0;
+    let budget = 100000;
+
+    const stack = [];
+    for(let i=0;i<4;i++){
+      stack.push({
+        x:0, y:0,
+        r:rootRadius,
+        heading:baseRot + i*HALF_PI,
+        chirality:+1,
+        depth:localDepth,
+        maxDepth:localDepth
+      });
+    }
+
+    while(stack.length && budget > 0){
+      const node = stack.pop();
+      if(node.depth <= 0) continue;
+      if(node.r * copyScale < settings.minPix) continue;
+      if(Math.abs(node.x) * copyScale > cssW * 3 || Math.abs(node.y) * copyScale > cssH * 3) continue;
+      if(node.r * copyScale > Math.max(cssW, cssH) * 5) continue;
+
+      const end = drawQuarterArc(node, copyScale, settings, copyIndex);
+      arcs++;
+      budget--;
+
+      // Continuation child
+      stack.push({
+        x:end.endX,
+        y:end.endY,
+        r:node.r / PHI,
+        heading:end.endHeading,
+        chirality:node.chirality,
+        depth:node.depth - 1,
+        maxDepth:node.maxDepth
+      });
+
+      // Point-mirrored child
+      stack.push({
+        x:end.endX,
+        y:end.endY,
+        r:node.r / (PHI * PHI),
+        heading:end.endHeading + Math.PI,
+        chirality:node.chirality,
+        depth:node.depth - 1,
+        maxDepth:node.maxDepth
+      });
+    }
+
+    return arcs;
+  }
+
+  function drawGuide(rootRadius, baseRot, scale){
+    function quarterArcColor(x, y, heading, r, chirality, color){
+      const nx = -Math.sin(heading);
+      const ny =  Math.cos(heading);
+      const cx = x + chirality * r * nx;
+      const cy = y + chirality * r * ny;
+      const startAngle = Math.atan2(y - cy, x - cx);
+      const sweep = chirality * HALF_PI;
+      const samples = 36;
+
+      ctx.beginPath();
+      for(let i=0;i<=samples;i++){
+        const a = startAngle + sweep * (i/samples);
+        const wx = cx + r*Math.cos(a);
+        const wy = cy + r*Math.sin(a);
+        const p = toScreen(wx,wy,scale);
+        if(i===0) ctx.moveTo(p.x,p.y);
+        else ctx.lineTo(p.x,p.y);
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(1.5, Number(ui.lineWidth.value) * 1.5);
+      ctx.stroke();
+
+      const endAngle = startAngle + sweep;
+      return {
+        endX: cx + r*Math.cos(endAngle),
+        endY: cy + r*Math.sin(endAngle),
+        endHeading: heading + sweep
+      };
+    }
+
+    const a1 = quarterArcColor(0,0,baseRot,rootRadius,+1,"rgba(255,90,90,.92)");
+    const a2 = quarterArcColor(a1.endX,a1.endY,a1.endHeading,rootRadius/PHI,+1,"rgba(90,255,90,.92)");
+    const a3 = quarterArcColor(a1.endX,a1.endY,a1.endHeading + Math.PI,rootRadius/(PHI*PHI),+1,"rgba(75,115,255,.95)");
+
+    const pb = toScreen(a1.endX,a1.endY,scale);
+    const p2 = toScreen(a2.endX,a2.endY,scale);
+    const p3 = toScreen(a3.endX,a3.endY,scale);
+
+    ctx.beginPath();
+    ctx.moveTo(p2.x,p2.y);
+    ctx.lineTo(pb.x,pb.y);
+    ctx.lineTo(p3.x,p3.y);
+    ctx.strokeStyle = "rgba(255,235,100,.80)";
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([6,6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  function draw(){
+    updateOutputs();
+
+    const zoomPow = elapsed * Number(ui.speed.value);
+    const zoom = Math.pow(PHI, zoomPow);
+    const baseScale = Number(ui.viewScale.value) * zoom;
+    const nestedCopies = Number(ui.nestedCopies.value);
+    const rootRadius = Number(ui.rootRadius.value);
+    const localDepth = Number(ui.localDepth.value);
+    const baseRot = Number(ui.seedRotation.value) * DEG;
+
+    const settings = {
+      lineWidth: Number(ui.lineWidth.value),
+      minPix: Number(ui.minPix.value),
+      fadeDepth: ui.fadeDepth.checked,
+      fadeCopies: ui.fadeCopies.checked
+    };
+
+    ctx.save();
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0,0,cssW,cssH);
+
+    if(ui.glow.checked){
+      ctx.shadowBlur = 7;
+      ctx.shadowColor = "rgba(220,235,255,.24)";
+    } else {
+      ctx.shadowBlur = 0;
+    }
+
+    let totalArcs = 0;
+    for(let k=0; k<nestedCopies; k++){
+      const copyScale = baseScale / Math.pow(PHI, 2 * k);
+      totalArcs += renderPatternCopy(copyScale, rootRadius, baseRot, localDepth, settings, k);
+    }
+
+    ctx.shadowBlur = 0;
+
+    if(ui.showOrigin.checked){
+      drawPoint(0,0,baseScale,"rgba(255,255,255,0.95)",4.2);
+    }
+
+    if(ui.showGuide.checked){
+      drawGuide(rootRadius, baseRot, baseScale);
+    }
+
+    ctx.restore();
+
+    ui.status.textContent =
+      `Rendered ${totalArcs.toLocaleString()} arcs across ${nestedCopies} nested whole-pattern copies at zoom factor φ^${zoomPow.toFixed(2)}.`;
+  }
+
+  function tick(now){
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    if(!paused) elapsed += dt;
+    draw();
+    requestAnimationFrame(tick);
+  }
+
+  function togglePause(){
+    paused = !paused;
+    updateOutputs();
+  }
+
+  for(const input of [
+    ui.speed, ui.nestedCopies, ui.localDepth, ui.rootRadius, ui.viewScale,
+    ui.seedRotation, ui.lineWidth, ui.minPix, ui.glow, ui.fadeDepth,
+    ui.fadeCopies, ui.showOrigin, ui.showGuide, ui.pauseOnClick
+  ]){
+    input.addEventListener("input", draw);
+    input.addEventListener("change", draw);
+  }
+
+  ui.playPause.addEventListener("click", togglePause);
+  ui.reset.addEventListener("click", () => {
+    elapsed = 0;
+    ui.speed.value = 0.30;
+    ui.nestedCopies.value = 10;
+    ui.localDepth.value = 7;
+    ui.rootRadius.value = 0.40;
+    ui.viewScale.value = 175;
+    ui.seedRotation.value = -20;
+    ui.lineWidth.value = 0.95;
+    ui.minPix.value = 0.65;
+    ui.glow.checked = true;
+    ui.fadeDepth.checked = true;
+    ui.fadeCopies.checked = true;
+    ui.showOrigin.checked = false;
+    ui.showGuide.checked = false;
+    draw();
+  });
+
+  canvas.addEventListener("click", () => {
+    if(ui.pauseOnClick.checked) togglePause();
+  });
+
+  addEventListener("keydown", e => {
+    if(e.key === " "){
+      e.preventDefault();
+      togglePause();
+    }
+    if(e.key.toLowerCase() === "h"){
+      panel.classList.toggle("hidden");
+    }
+  });
+
+  addEventListener("resize", resize);
+
+  updateOutputs();
+  resize();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
